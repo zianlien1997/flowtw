@@ -1,5 +1,5 @@
 """官方每日行情與法人股數 → 法人買賣超排行榜。沒有評分、回測、報告或AI。"""
-import json,time,urllib.request,hashlib
+import json,time,hashlib,csv,io,subprocess
 from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -14,16 +14,56 @@ SOURCES={
  'otc_quotes':'https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes',
  'otc_companies':'https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O',
  'otc_flow':'https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading'}
-def fetch(url):
+# 11370政府開放資料集正式CSV入口；與OpenAPI同授權，欄位為股/新台幣元。
+QUOTE_CSV='https://www.tpex.org.tw/web/stock/aftertrading/DAILY_CLOSE_quotes/stk_quote_result.php?l=zh-tw&o=data'
+QUOTE_COLUMNS=dict(zip(
+    ['資料日期','代號','名稱','收盤','開盤','最高','最低','成交股數','成交金額'],
+    ['Date','SecuritiesCompanyCode','CompanyName','Close','Open','High','Low','TradingShares','TransactionAmount']))
+LISTED_CSV='https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=open_data'
+LISTED_COLUMNS=dict(zip(
+    ['日期','證券代號','證券名稱','收盤價','開盤價','最高價','最低價','成交股數','成交金額'],
+    ['Date','Code','Name','ClosingPrice','OpeningPrice','HighestPrice','LowestPrice','TradeVolume','TradeValue']))
+FETCH_AUDIT={}
+
+def download(url):
+    # curl的max-time限制整個請求，避免urllib逐次讀取逾時累積成長時間卡住。
+    result=subprocess.run(['curl','--fail','--silent','--show-error','--location',
+        '--proto','=https','--proto-redir','=https','--max-redirs','3',
+        '--connect-timeout','10','--max-time','45','--max-filesize','20000000',
+        '--user-agent','FlowTW/1.0 (public open-data rankings)',url],
+        capture_output=True,timeout=50,check=True)
+    return result.stdout
+
+def decode_source(body,csv_format=False):
+    if csv_format:
+        columns=QUOTE_COLUMNS if csv_format is True else csv_format
+        reader=csv.DictReader(io.StringIO(body.decode('utf-8-sig')))
+        if not set(columns).issubset(reader.fieldnames or []):raise ValueError('CSV欄位不符')
+        x=[{target:r[source] for source,target in columns.items()} for r in reader]
+    else:x=json.loads(body)
+    if not isinstance(x,list) or not x or not all(isinstance(r,dict) for r in x):raise ValueError('空來源或格式錯誤')
+    return x
+
+def fetch(url,expected_day=None):
+    candidates=[(url,False)]
+    if url==SOURCES['otc_quotes']:candidates.append((QUOTE_CSV,QUOTE_COLUMNS))
+    # 證交所OpenAPI實測仍停12/18，正式CSV已12/21；優先直接CSV。
+    if url==SOURCES['listed_quotes']:candidates=[(LISTED_CSV,LISTED_COLUMNS),(url,False)]
+    errors=[]
     for n in range(3):
-        try:
-            print(f'下載官方來源：{url}，嘗試 {n+1}/3',flush=True)
-            with urllib.request.urlopen(url,timeout=30) as r:x=json.load(r)
-            if not isinstance(x,list) or not x:raise ValueError('空來源')
-            return x
-        except Exception as exc:
-            if n==2:raise RuntimeError(f'官方來源下載失敗：{url}（{type(exc).__name__} {getattr(exc,"code","")}）') from exc
-            time.sleep((15,45)[n])
+        for candidate,csv_format in candidates:
+            try:
+                print(f'下載官方來源：{candidate}，嘗試 {n+1}/3',flush=True)
+                body=download(candidate);x=decode_source(body,csv_format)
+                if expected_day and {date(r['Date']) for r in x}!={expected_day}:raise ValueError('來源尚未更新或跨日')
+                FETCH_AUDIT[url]={'url':candidate,'sha256':hashlib.sha256(body).hexdigest(),'rows':len(x)}
+                return x
+            except Exception as exc:
+                detail=(exc.stderr.decode('utf-8','replace')[:180] if isinstance(exc,subprocess.CalledProcessError) else str(exc)[:180])
+                errors.append(f'{candidate}: {type(exc).__name__} {detail}')
+                print(f'來源失敗，切換備援或重試：{errors[-1]}',flush=True)
+        if n<2:time.sleep((15,45)[n])
+    raise RuntimeError('官方來源下載失敗：'+'; '.join(errors[-len(candidates):]))
 def number(v):
     try:
         x=float(str(v).replace(',',''));return x if pd.notna(x) and abs(x)!=float('inf') else None
@@ -70,7 +110,14 @@ def run(offline=False):
         if not files:raise ValueError('無合法歷史快照')
         d=pd.read_parquet(files[-1])
     else:
-        d=normalize({key:fetch(url) for key,url in SOURCES.items()})
+        FETCH_AUDIT.clear()
+        raw={'listed_quotes':fetch(SOURCES['listed_quotes'])}
+        days={date(r['Date']) for r in raw['listed_quotes']}
+        if len(days)!=1:raise ValueError('上市來源跨日')
+        expected=days.pop()
+        for key,url in SOURCES.items():
+            if key!='listed_quotes':raw[key]=fetch(url,expected_day=expected if key in ('otc_quotes','otc_flow') else None)
+        d=normalize(raw)
     day=d.date.iloc[0]
     out=ROOT/'public/data';previous=out/'latest.json'
     guard_date(day,json.loads(previous.read_text()).get('date') if previous.exists() else None)
@@ -81,7 +128,7 @@ def run(offline=False):
     dates=sorted(history.date.unique())
     payload=dict(schema_version=2,date=day,updated=datetime.now(ZoneInfo('Asia/Taipei')).isoformat(),
         version=hashlib.sha256((history.sort_values(['date','code']).to_json()+'flows-v1').encode()).hexdigest()[:12],
-        history_days=len(dates),five_dates=dates[-5:],rows=records(latest))
+        history_days=len(dates),five_dates=dates[-5:],rows=records(latest),sources=dict(FETCH_AUDIT))
     validate_payload(payload)
     archive.mkdir(parents=True,exist_ok=True)
     temp=archive/(day+'.tmp');d.to_parquet(temp,index=False);temp.replace(archive/(day+'.parquet'))

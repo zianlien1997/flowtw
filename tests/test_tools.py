@@ -39,14 +39,42 @@ class Tools(unittest.TestCase):
                 self.assertIsNone(missing['rows'][0]['foreign_five']);self.assertIsNone(missing['rows'][0]['net_five'])
                 self.assertEqual(missing['rows'][0]['trust_five'],450)
 
-    def test_transient_525_retries_with_backoff(self):
-        import io,urllib.error
+    def test_transient_failure_retries_with_backoff(self):
         url='https://example.org/isolated-test'
-        failures=[urllib.error.HTTPError(url,525,'isolated',{},None),urllib.error.HTTPError(url,525,'isolated',{},None)]
-        with patch.object(update.urllib.request,'urlopen',side_effect=failures+[io.StringIO('[{"checked":true}]')]),patch.object(update.time,'sleep') as sleep:
+        with patch.object(update,'download',side_effect=[TimeoutError('isolated'),TimeoutError('isolated'),b'[{"checked":true}]']),patch.object(update.time,'sleep') as sleep:
             self.assertEqual(update.fetch(url),[{'checked':True}]);self.assertEqual([c.args[0] for c in sleep.call_args_list],[15,45])
     def test_persistent_failure_identifies_official_source(self):
-        import urllib.error
         url='https://example.org/isolated-test'
-        with patch.object(update.urllib.request,'urlopen',side_effect=urllib.error.HTTPError(url,525,'isolated',{},None)),patch.object(update.time,'sleep'):
-            with self.assertRaisesRegex(RuntimeError,'isolated-test.*525'):update.fetch(url)
+        with patch.object(update,'download',side_effect=TimeoutError('isolated')),patch.object(update.time,'sleep'):
+            with self.assertRaisesRegex(RuntimeError,'isolated-test.*TimeoutError'):update.fetch(url)
+    def test_api_timeout_uses_csv_with_verified_units(self):
+        body=('資料日期,代號,名稱,收盤,開盤,最高,最低,成交股數,成交金額\n'
+              '1151221,3105,測試,100,99,101,98,"1,000","100,000"\n').encode('utf-8-sig')
+        with patch.object(update,'download',side_effect=[TimeoutError('isolated'),body]) as get:
+            rows=update.fetch(update.SOURCES['otc_quotes'],expected_day='2026-12-21')
+            self.assertEqual(get.call_args_list[1].args[0],update.QUOTE_CSV)
+            self.assertEqual(update.number(rows[0]['TradingShares']),1000)
+            self.assertEqual(update.number(rows[0]['TransactionAmount']),100000)
+    def test_stale_api_uses_current_csv_and_invalid_csv_is_rejected(self):
+        stale=b'[{"Date":"1151218"}]'
+        body='資料日期,代號,名稱,收盤,開盤,最高,最低,成交股數,成交金額\n1151221,3105,測試,100,99,101,98,1000,100000\n'.encode()
+        with patch.object(update,'download',side_effect=[stale,body]):
+            self.assertEqual(update.fetch(update.SOURCES['otc_quotes'],'2026-12-21')[0]['Date'],'1151221')
+        with self.assertRaises(ValueError):update.decode_source(b'<html>not data</html>',True)
+    def test_all_stale_sources_fail_without_relabeling_dates(self):
+        with patch.object(update,'download',return_value=b'[{"Date":"1151218"}]'),patch.object(update.time,'sleep'):
+            with self.assertRaisesRegex(RuntimeError,'來源尚未更新'):update.fetch('https://example.org/isolated-test','2026-12-21')
+    def test_transport_has_total_timeout_and_tls_validation(self):
+        from subprocess import CompletedProcess
+        with patch.object(update.subprocess,'run',return_value=CompletedProcess([],0,stdout=b'[]')) as run:
+            update.download('https://example.org/isolated-test')
+            cmd=run.call_args.args[0]
+            self.assertIn('--max-time',cmd);self.assertNotIn('--insecure',cmd)
+            self.assertEqual(run.call_args.kwargs['timeout'],50)
+    def test_listed_csv_maps_official_units_and_date(self):
+        body='日期,證券代號,證券名稱,收盤價,開盤價,最高價,最低價,成交股數,成交金額\n1151221,2330,測試,100,99,101,98,1000,100000\n'.encode()
+        with patch.object(update,'download',return_value=body) as get:
+            rows=update.fetch(update.SOURCES['listed_quotes'])
+            self.assertEqual(get.call_args.args[0],update.LISTED_CSV)
+            self.assertEqual(rows[0]['Date'],'1151221');self.assertEqual(rows[0]['Code'],'2330')
+            self.assertEqual(update.number(rows[0]['TradeValue'])/update.number(rows[0]['TradeVolume']),100)
