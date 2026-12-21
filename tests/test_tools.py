@@ -38,3 +38,15 @@ class Tools(unittest.TestCase):
                 update.run(offline=True);missing=json.loads((root/'public/data/latest.json').read_text())
                 self.assertIsNone(missing['rows'][0]['foreign_five']);self.assertIsNone(missing['rows'][0]['net_five'])
                 self.assertEqual(missing['rows'][0]['trust_five'],450)
+
+    def test_transient_525_retries_with_backoff(self):
+        import io,urllib.error
+        url='https://example.org/isolated-test'
+        failures=[urllib.error.HTTPError(url,525,'isolated',{},None),urllib.error.HTTPError(url,525,'isolated',{},None)]
+        with patch.object(update.urllib.request,'urlopen',side_effect=failures+[io.StringIO('[{"checked":true}]')]),patch.object(update.time,'sleep') as sleep:
+            self.assertEqual(update.fetch(url),[{'checked':True}]);self.assertEqual([c.args[0] for c in sleep.call_args_list],[15,45])
+    def test_persistent_failure_identifies_official_source(self):
+        import urllib.error
+        url='https://example.org/isolated-test'
+        with patch.object(update.urllib.request,'urlopen',side_effect=urllib.error.HTTPError(url,525,'isolated',{},None)),patch.object(update.time,'sleep'):
+            with self.assertRaisesRegex(RuntimeError,'isolated-test.*525'):update.fetch(url)

@@ -17,12 +17,13 @@ SOURCES={
 def fetch(url):
     for n in range(3):
         try:
+            print(f'下載官方來源：{url}，嘗試 {n+1}/3',flush=True)
             with urllib.request.urlopen(url,timeout=30) as r:x=json.load(r)
             if not isinstance(x,list) or not x:raise ValueError('空來源')
             return x
-        except Exception:
-            if n==2:raise
-            time.sleep(n+1)
+        except Exception as exc:
+            if n==2:raise RuntimeError(f'官方來源下載失敗：{url}（{type(exc).__name__} {getattr(exc,"code","")}）') from exc
+            time.sleep((15,45)[n])
 def number(v):
     try:
         x=float(str(v).replace(',',''));return x if pd.notna(x) and abs(x)!=float('inf') else None
