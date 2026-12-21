@@ -20,3 +20,21 @@ class Tools(unittest.TestCase):
             with patch.object(update,'ROOT',root),patch.object(update,'validate_payload',side_effect=lambda p:validate_payload(p,1)):
                 update.run(offline=True);first=json.loads((root/'public/data/latest.json').read_text());update.run(offline=True);second=json.loads((root/'public/data/latest.json').read_text())
             self.assertEqual(second['history_days'],1);self.assertEqual(first['version'],second['version']);self.assertEqual(len(list(archive.glob('*.parquet'))),1);self.assertEqual(second['rows'][0]['foreign_amount'],20);self.assertIsNone(second['rows'][0]['foreign_five'])
+
+    def test_five_day_output_activates_only_when_complete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);archive=root/'data/history';archive.mkdir(parents=True);d=frame(5)
+            for _,row in d.iloc[:4].iterrows():
+                d[d.date==row.date].to_parquet(archive/(row.date+'.parquet'),index=False)
+            with patch.object(update,'ROOT',root),patch.object(update,'validate_payload',side_effect=lambda p:validate_payload(p,1)):
+                update.run(offline=True);four=json.loads((root/'public/data/latest.json').read_text())
+                self.assertEqual(four['history_days'],4)
+                self.assertTrue(all(four['rows'][0][i+'_five'] is None for i in ['foreign','trust','dealer','net']))
+                fifth=d.iloc[-1].date;d.tail(1).to_parquet(archive/(fifth+'.parquet'),index=False)
+                update.run(offline=True);five=json.loads((root/'public/data/latest.json').read_text())
+                self.assertEqual(five['history_days'],5);self.assertEqual(five['rows'][0]['foreign_five'],300)
+                corrected=d.tail(1).copy();corrected['foreign']=None;corrected['net']=None
+                corrected.to_parquet(archive/(fifth+'.parquet'),index=False)
+                update.run(offline=True);missing=json.loads((root/'public/data/latest.json').read_text())
+                self.assertIsNone(missing['rows'][0]['foreign_five']);self.assertIsNone(missing['rows'][0]['net_five'])
+                self.assertEqual(missing['rows'][0]['trust_five'],450)
