@@ -68,3 +68,5 @@ https://data.gov.tw/suggests/136936 官方回覆說明歷史查詢另行販售�
 11370政府資料集正式CSV入口 `https://www.tpex.org.tw/web/stock/aftertrading/DAILY_CLOSE_quotes/stk_quote_result.php?l=zh-tw&o=data` 與既有OpenAPI同屬政府開放授權第1版、免費。已實測12/21：兩者皆13694筆（含排除商品），代號完整交集，成交股數及成交金額逐筆零差異。CSV資料日期取原欄，成交股數為股、成交金額為新台幣元，不依下載時間假定日期。保守普通股分類及上市法人缺失政策不變。CSV是同一機關不同入口，並非獨立供應商；兩入口同時故障仍不發布。下載加上整體45秒/連線10秒期限、重試3輪、每輪API失敗或日期未同步即切換正式CSV。全程驗證TLS，來源網址/雜湊/筆數保留於發布JSON供稽核。其餘來源保留官方API及重試；未驗證的第三方不作備援。
 
 11549正式CSV入口 `https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=open_data` 亦由政府資料集直接連結、政府開放授權第1版、免費。12/21實測OpenAPI仍1151218，CSV1151221；改以正式CSV優先，失敗備援OpenAPI，跨市場日期不符仍拒絕發布，不改寫日期。CSV成交股數/金額與既有相同語義，經對照資料集及欄位單位為股/新台幣元。
+
+11856政府頁正式法人CSV備援 `https://www.tpex.org.tw/web/stock/3insti/DAILY_TradE/3itrade_hedge_result.php?l=zh-tw&se=EW&t=D&o=data` 經頁面確認免費及政府開放授權第1版。12/21 CSV/API皆891筆，代號集合一致，四項法人淨股數（外資含外資自營商、投信、自營商合計、三大法人）逐筆零差異。只映射總計欄，不重複加子類；同日普通股法人覆蓋少於500檔拒絕發布。三個行情/法人核心來源均有官方CSV路徑；備援仍與主來源同機關，不保證機關全面故障時可用。

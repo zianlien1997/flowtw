@@ -78,3 +78,9 @@ class Tools(unittest.TestCase):
             self.assertEqual(get.call_args.args[0],update.LISTED_CSV)
             self.assertEqual(rows[0]['Date'],'1151221');self.assertEqual(rows[0]['Code'],'2330')
             self.assertEqual(update.number(rows[0]['TradeValue'])/update.number(rows[0]['TradeVolume']),100)
+    def test_flow_csv_uses_totals_without_double_counting(self):
+        body='資料日期,代號,名稱,外資及陸資買賣超股數,投信買賣超股數,自營商買賣超股數,三大法人買賣超股數合計\n1151221,3105,測試,1000,-200,50,850\n'.encode()
+        with patch.object(update,'download',side_effect=[TimeoutError('isolated'),body]):
+            row=update.fetch(update.SOURCES['otc_flow'],'2026-12-21')[0]
+            self.assertEqual(row['ForeignInvestorsInclude MainlandAreaInvestors-Difference'],'1000')
+            self.assertEqual(row['Dealers-Difference'],'50');self.assertEqual(row['TotalDifference'],'850')

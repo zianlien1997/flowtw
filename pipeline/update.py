@@ -23,7 +23,13 @@ LISTED_CSV='https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=open_d
 LISTED_COLUMNS=dict(zip(
     ['日期','證券代號','證券名稱','收盤價','開盤價','最高價','最低價','成交股數','成交金額'],
     ['Date','Code','Name','ClosingPrice','OpeningPrice','HighestPrice','LowestPrice','TradeVolume','TradeValue']))
+FLOW_CSV='https://www.tpex.org.tw/web/stock/3insti/DAILY_TradE/3itrade_hedge_result.php?l=zh-tw&se=EW&t=D&o=data'
+FLOW_COLUMNS=dict(zip(
+    ['資料日期','代號','名稱','外資及陸資買賣超股數','投信買賣超股數','自營商買賣超股數','三大法人買賣超股數合計'],
+    ['Date','SecuritiesCompanyCode','CompanyName','ForeignInvestorsInclude MainlandAreaInvestors-Difference',
+     'SecuritiesInvestmentTrustCompanies-Difference','Dealers-Difference','TotalDifference']))
 FETCH_AUDIT={}
+
 
 def download(url):
     # curl的max-time限制整個請求，避免urllib逐次讀取逾時累積成長時間卡住。
@@ -47,6 +53,7 @@ def decode_source(body,csv_format=False):
 def fetch(url,expected_day=None):
     candidates=[(url,False)]
     if url==SOURCES['otc_quotes']:candidates.append((QUOTE_CSV,QUOTE_COLUMNS))
+    if url==SOURCES['otc_flow']:candidates.append((FLOW_CSV,FLOW_COLUMNS))
     # 證交所OpenAPI實測仍停12/18，正式CSV已12/21；優先直接CSV。
     if url==SOURCES['listed_quotes']:candidates=[(LISTED_CSV,LISTED_COLUMNS),(url,False)]
     errors=[]
@@ -95,6 +102,7 @@ def normalize(raw):
     d=pd.DataFrame(rows)
     if d.duplicated(['date','code']).any() or len(d)<1500 or d.groupby('market').size().min()<500:raise ValueError('資料不完整')
     if d.date.nunique()!=1:raise ValueError('跨市場日期不一致')
+    if len(d[(d.market=='上櫃')&d.net.notna()])<500:raise ValueError('上櫃法人覆蓋不完整')
     now=datetime.now(ZoneInfo('Asia/Taipei')).date();latest=datetime.fromisoformat(d.date.iloc[0]).date()
     if latest>now or (now-latest).days>10:raise ValueError('來源日期異常')
     return d

@@ -2,8 +2,6 @@ name: Update validated market data and deploy
 on:
   schedule:
     - cron: '30 11 * * 1-5' # 台灣平日19:30
-    - cron: '10 12 * * 1-5' # 官方延遲時20:10補跑
-    - cron: '53 14 21 12 *' # TEMP_SCHEDULE_CHECK
   workflow_dispatch:
 permissions:
   contents: write
