@@ -1,0 +1,59 @@
+name: Update validated market data and deploy
+on:
+  schedule:
+    - cron: '30 12 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests
+      - name: Configure update identity
+        run: |
+          git config user.name 'FlowTW update'
+          git config user.email 'flowtw@users.noreply.github.com'
+      - run: python -m pipeline.update
+        env:
+          AI_ENABLED: ${{ vars.AI_ENABLED }}
+          CF_FREE_PLAN_CONFIRMED: ${{ vars.CF_FREE_PLAN_CONFIRMED }}
+          AI_NEURON_BUDGET: ${{ vars.AI_NEURON_BUDGET }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          AI_PERSIST_GIT: 'true' 
+      - run: python -m pipeline.release
+      - run: npm ci && npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - name: Preserve validated history
+        run: |
+          git config user.name 'FlowTW update'
+          git config user.email 'flowtw@users.noreply.github.com'
+          git add data/history public/data
+          if [ -f data/ai-state.json ]; then git add data/ai-state.json; fi
+          git diff --cached --quiet || git commit -m 'Update validated market data'
+          git push
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - uses: actions/deploy-pages@v4
+        id: deployment
