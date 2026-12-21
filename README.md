@@ -6,4 +6,6 @@ npm ci && npm run dev；npm run build 產出dist。Python資料更新：.venv/bi
 現有1日真實歷史，不發布不足窗口評分或未驗證績效。上市法人未確認授權，不抓取或補零。
 
 文件：STATUS.md、ARCHITECTURE.md、DATA_SOURCES.md、MODEL.md、DEPLOYMENT.md。
-尚未公開部署。已啟用服務費用0元。詳細部署授權事項及資料限制見DEPLOYMENT.md。
+網站：https://zianlien1997.github.io/flowtw/
+儲存庫：https://github.com/zianlien1997/flowtw
+已完成首次GitHub Pages部署與線上資料/熱力圖確認；GitHub測試47項Python、18項桌面手機及build通過。已啟用服務費用0元；資料限制見DEPLOYMENT.md。

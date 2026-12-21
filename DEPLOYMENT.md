@@ -1,8 +1,10 @@
-# 啟用部署（尚未執行）
-需要使用者處理：
-1. 提供可推送的GitHub公開儲存庫與帳戶授權；目前沒有可用GitHub remote或已授權CLI；可連接GitHub外掛並提供公開儲存庫網址。
-2. 儲存庫 Settings > Pages 選 GitHub Actions；允許Actions寫入contents。
-3. 推送專案後執行 Update validated market data and deploy。預設週一至五台灣20:30；GitHub排程可能延遲。
+# GitHub Pages 部署
+網站：https://zianlien1997.github.io/flowtw/
+公開儲存庫：https://github.com/zianlien1997/flowtw
+Pages來源為GitHub Actions；HTTPS已啟用，無自訂網域費用。
+首次部署成功：https://github.com/zianlien1997/flowtw/actions/runs/50716005760
+GitHub Ubuntu runner完成47項Python、18項桌面手機測試與正式build；公開站資料與熱力圖已確認。
+平日台灣20:30排程已設定；每日更新手動端對端驗證成功：https://github.com/zianlien1997/flowtw/actions/runs/50716230543 。已確認官方下載、計算、47項Python測試、18項瀏覽器測試、歷史保存與再次部署。排程可能延遲，尚未觀察第一次定時觸發。
 
 網站與更新無需API金鑰。公開儲存庫使用標準GitHub-hosted runner與Pages，依免費方案限制營運，未啟用付費服務。
 完全不提供通知、推播或訂閱功能。Workers AI已整合且預設停用，規則式報告已可用。不得傳送測試訊息。
@@ -25,3 +27,7 @@
 ## 本次部署防護
 兩個部署入口共用Pages併發群組，皆先執行離線發布資料檢查及桌面/手機測試；更新入口另執行Python測試。沒有任何通知、推播或訂閱模組。
 每日報告保存於public/data/reports.json；同日更正替換，訪客僅讀取靜態快取。
+
+初始化經GitHub連線與已登入瀏覽器完成，未建立個人Token。終端機可讀取公開remote，但尚無終端機推送憑證；未將GitHub連線視為CLI憑證。
+
+公開站另完成18項桌面手機測試，包含Pages子路徑、圖表、搜尋、設定與報告。可用`PLAYWRIGHT_BASE_URL=https://zianlien1997.github.io/flowtw/ npm run test:browser`重驗；遠端等待15秒，本機5秒。一次性初始化工作流程已移除。
