@@ -1,12 +1,29 @@
-import json,tempfile,unittest
-from pathlib import Path
-from pipeline.release import validate_release
+import copy,json,unittest
+from pipeline.flows import calculate
+from pipeline.release import validate_payload
+from test_flows import frame
+
+def payload():
+    d=frame(5);return dict(schema_version=2,date=d.iloc[-1].date,version='abcdef123456',history_days=5,five_dates=list(d.date),rows=json.loads(calculate(d).tail(1).to_json(orient='records')))
 class Release(unittest.TestCase):
- def test_current_release_references(self):
-  result=validate_release(Path(__file__).resolve().parents[1])
-  self.assertGreaterEqual(result['stocks'],1500)
- def test_empty_data_rejected(self):
-  with tempfile.TemporaryDirectory() as tmp:
-   root=Path(tmp);folder=root/'public/data';folder.mkdir(parents=True)
-   (folder/'latest.json').write_text(json.dumps({'rows':[]}))
-   with self.assertRaises(ValueError):validate_release(root)
+    def test_complete_payload(self):self.assertEqual(validate_payload(payload(),1)['stocks'],1)
+    def test_empty_rejected(self):
+        d=payload();d['rows']=[]
+        with self.assertRaises(ValueError):validate_payload(d,1)
+    def test_incomplete_five_rejected(self):
+        d=payload();d['history_days']=1;d['five_dates']=[d['date']]
+        with self.assertRaises(ValueError):validate_payload(d,1)
+    def test_invalid_total_rejected(self):
+        d=payload();d['rows'][0]['net_amount']=999
+        with self.assertRaises(ValueError):validate_payload(d,1)
+    def test_missing_columns_rejected(self):
+        d=payload();del d['rows'][0]['foreign_five']
+        with self.assertRaises(ValueError):validate_payload(d,1)
+    def test_mismatched_date_and_duplicate_rejected(self):
+        d=payload();d['rows'][0]['date']='2026-01-01'
+        with self.assertRaises(ValueError):validate_payload(d,1)
+        d=payload();d['rows']*=2
+        with self.assertRaises(ValueError):validate_payload(d,1)
+    def test_missing_investor_does_not_allow_total(self):
+        d=payload();d['rows'][0]['foreign_amount']=None
+        with self.assertRaises(ValueError):validate_payload(d,1)

@@ -1,0 +1,25 @@
+"""法人每日估算金額及最近五個全市場交易日累計；缺值不補零。"""
+import pandas as pd
+
+INVESTORS=('foreign','trust','dealer','net')
+
+def calculate(history):
+    d=history.sort_values(['code','date']).reset_index(drop=True).copy()
+    dates=sorted(d.date.unique())
+    for col in ('volume','turnover','foreign','trust','dealer'):
+        d[col]=pd.to_numeric(d[col],errors='coerce')
+    d['average']=d.turnover/d.volume.where(d.volume>0)
+    for investor in INVESTORS[:3]:
+        d[investor+'_amount']=d[investor]*d.average
+    # 合計只加總外資、投信、自營商一次；不重複加官方總計。
+    d['net_amount']=d[[i+'_amount' for i in INVESTORS[:3]]].sum(axis=1,min_count=3)
+    for investor in INVESTORS:
+        d[investor+'_five']=float('nan')
+    for _,g in d.groupby('code'):
+        aligned=g.set_index('date').reindex(dates)
+        for investor in INVESTORS:
+            sums=aligned[investor+'_amount'].rolling(5,min_periods=5).sum()
+            d.loc[g.index,investor+'_five']=g.date.map(sums).to_numpy()
+    fields=['date','code','name','market','close','volume','turnover','average',
+            *[i+s for i in INVESTORS for s in ('_amount','_five')]]
+    return d[fields]

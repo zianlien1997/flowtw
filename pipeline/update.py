@@ -1,19 +1,12 @@
-"""僅使用政府開放資料對應端點；原子發布與最後成功版本保護。"""
-import argparse,json,time,urllib.request,os,tempfile,hashlib
+"""官方每日行情與法人股數 → 法人買賣超排行榜。沒有評分、回測、報告或AI。"""
+import json,time,urllib.request,hashlib
 from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import pandas as pd
-from pipeline.core import enrich,score
-from pipeline.signals import detect
-from pipeline.report import report
-from pipeline.industry import aggregate
-from pipeline.calendar import calendar,official_events
-from pipeline.supplemental import margin,actions,fetch_listed_margin
-from pipeline.benchmark import normalize as benchmark_normalize
+from pipeline.flows import calculate
 from pipeline.validation import validate_history,guard_date
-from pipeline.batch import run_batch
-from pipeline.ai import generate as ai_generate
+from pipeline.release import validate_payload
 ROOT=Path(__file__).resolve().parents[1]
 SOURCES={
  'listed_quotes':'https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL',
@@ -69,67 +62,34 @@ def atomic(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(data,ensure_ascii=False,allow_nan=False),encoding='utf-8');tmp.replace(path)
 def records(d):return json.loads(d.to_json(orient='records',force_ascii=False))
-def save_report(path,day,version,result):
-    existing=json.loads(path.read_text()) if path.exists() else []
-    entry=dict(date=day,version=version,method=result['method'],text=result['text'],reason=result['reason'])
-    # 同日更正替換，不因訪客瀏覽或離線重建額外呼叫AI。
-    atomic(path,sorted([r for r in existing if r['date']!=day]+[entry],key=lambda r:r['date'],reverse=True))
-
 def run(offline=False):
+    archive=ROOT/'data/history'
+    files=sorted(archive.glob('*.parquet'))
     if offline:
-        files=sorted((ROOT/'data/history').glob('*.parquet'))
         if not files:raise ValueError('無合法歷史快照')
         d=pd.read_parquet(files[-1])
     else:
-        raw={k:fetch(v) for k,v in SOURCES.items()};d=normalize(raw)
+        d=normalize({key:fetch(url) for key,url in SOURCES.items()})
     day=d.date.iloc[0]
-    previous_path=ROOT/'public/data/latest.json'
-    guard_date(day,json.loads(previous_path.read_text()).get('date') if previous_path.exists() else None)
-    if not offline:
-        try:
-            index=benchmark_normalize(fetch('https://openapi.twse.com.tw/v1/indicesReport/MI_5MINS_HIST'))
-            atomic(ROOT/'public/data/benchmark.json',{'source':'https://data.gov.tw/dataset/11755','rows':index,'scope':'最新月份加權價格指數，非全報酬指數'})
-        except Exception:print('指數暫不可用，保留最後成功版本')
-    official_path=ROOT/'public/data/official-calendar.json'
-    if not offline:
-        try:atomic(official_path,official_events(fetch('https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule')))
-        except Exception:print('官方行事曆暫不可用，保留舊版；交易日仍以行情日期核驗')
-    if not offline:
-        codes=set(d.code);supplemental_errors=[]
-        for kind,url in [('margin','https://www.tpex.org.tw/openapi/v1/tpex_mainboard_margin_balance'),('actions','https://www.tpex.org.tw/openapi/v1/tpex_exright_prepost')]:
-            try:
-                raw=fetch(url)
-                if kind=='margin':
-                    mapped=margin(raw,day,codes)
-                    for col in ['margin_change_ratio','short_change_ratio']:
-                        d[col]=d.code.map({k:v[col] for k,v in mapped.items()})
-                else:atomic(ROOT/'public/data/actions.json',{'checked':datetime.now(ZoneInfo('Asia/Taipei')).isoformat(),'rows':actions(raw,codes)})
-            except Exception as exc:supplemental_errors.append(kind+':'+type(exc).__name__)
-        try:
-            mapped=fetch_listed_margin(day,set(d.loc[d.market=='上市','code']))
-            for col in ['margin_change_ratio','short_change_ratio']:
-                for idx,r in d[d.market=='上市'].iterrows():
-                    d.loc[idx,col]=mapped.get(r.code,{}).get(col)
-        except Exception as exc:supplemental_errors.append('listed_margin:'+type(exc).__name__)
-        if supplemental_errors:print('補充來源停用：'+','.join(supplemental_errors))
-    archive=ROOT/'data/history';archive.mkdir(parents=True,exist_ok=True)
-    files=sorted(archive.glob('*.parquet'));past=[pd.read_parquet(p) for p in files if p.stem!=day]
-    history=pd.concat(past+[d],ignore_index=True);validate_history(history);e=enrich(history);latest=score(e[e.date==day])
-    industry_history=aggregate(e);sectors=industry_history[industry_history.date==day]
-    out=ROOT/'public/data';version=hashlib.sha256((history.sort_values(['date','code']).to_json()+'model-v2').encode()).hexdigest()[:12]
-    atomic(out/'backtest'/f'{version}.json',run_batch(e))
-    atomic(out/'calendar.json',calendar(history.date.min(),datetime.now(ZoneInfo('Asia/Taipei')).date().isoformat(),set(history.date)))
-    atomic(out/'industry'/f'{version}.json',records(industry_history))
-    for code,g in e.groupby('code'):atomic(out/'stocks'/version/f'{code}.json',records(g.tail(120)))
-    # 所有驗證與計算通過後才替換歷史及索引
+    out=ROOT/'public/data';previous=out/'latest.json'
+    guard_date(day,json.loads(previous.read_text()).get('date') if previous.exists() else None)
+    past=[pd.read_parquet(p) for p in files if p.stem!=day]
+    history=pd.concat(past+[d],ignore_index=True)
+    validate_history(history)
+    enriched=calculate(history);latest=enriched[enriched.date==day]
+    dates=sorted(history.date.unique())
+    payload=dict(schema_version=2,date=day,updated=datetime.now(ZoneInfo('Asia/Taipei')).isoformat(),
+        version=hashlib.sha256((history.sort_values(['date','code']).to_json()+'flows-v1').encode()).hexdigest()[:12],
+        history_days=len(dates),five_dates=dates[-5:],rows=records(latest))
+    validate_payload(payload)
+    archive.mkdir(parents=True,exist_ok=True)
     temp=archive/(day+'.tmp');d.to_parquet(temp,index=False);temp.replace(archive/(day+'.parquet'))
-    summary=report(day,latest,sectors)
-    ai=ai_generate(day,version,summary,ROOT/'data/ai-state.json',env={} if offline else None)
-    save_report(out/'reports.json',day,version,ai)
-    atomic(out/'latest.json',dict(date=day,updated=datetime.now(ZoneInfo('Asia/Taipei')).isoformat(),version=version,history_days=history.date.nunique(),signals=detect(latest),rows=records(latest),sectors=records(sectors),report=ai['text'],report_method=ai['method'],report_reason=ai['reason'],backtest={'status':'尚未驗證','samples':0}))
+    atomic(previous,payload)
     atomic(out/'health.json',{'status':'ok','checked':datetime.now(ZoneInfo('Asia/Taipei')).isoformat()})
-    print(f'發布成功：{day}，{len(d)}檔，{history.date.nunique()}交易日')
+    print(f'發布成功：{day}，{len(d)}檔，{len(dates)}交易日')
+
 if __name__=='__main__':
     try:run()
     except Exception as exc:
-        atomic(ROOT/'public/data/health.json',{'status':'資料更新失敗，保留最後成功版本','error':type(exc).__name__,'checked':datetime.now(ZoneInfo('Asia/Taipei')).isoformat()});raise
+        atomic(ROOT/'public/data/health.json',{'status':'資料更新失敗，保留最後成功版本','error':type(exc).__name__,'checked':datetime.now(ZoneInfo('Asia/Taipei')).isoformat()})
+        raise

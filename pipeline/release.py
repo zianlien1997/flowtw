@@ -1,26 +1,41 @@
-"""離線驗證 Pages 發布資料；任何缺檔或空資料阻止部署。"""
-import json
+"""部署前拒絕空行情、錯誤日期、缺欄位或不一致法人合計。"""
+import json,math,re
 from pathlib import Path
+from datetime import date
+
+INVESTORS=('foreign','trust','dealer','net')
+def validate_payload(data,min_rows=1500):
+    rows=data.get('rows',[])
+    if data.get('schema_version')!=2 or len(rows)<min_rows:raise ValueError('行情為空、不完整或版本錯誤')
+    day=data['date'];date.fromisoformat(day)
+    if data.get('history_days',0)<1 or not re.fullmatch('[0-9a-f]{12}',data.get('version','')):raise ValueError('歷史或版本錯誤')
+    window=data.get('five_dates',[])
+    if not window or window!=sorted(set(window)) or window[-1]!=day or len(window)!=min(data['history_days'],5):raise ValueError('五日視窗錯誤')
+    codes=set()
+    for row in rows:
+        code=row.get('code','')
+        if not re.fullmatch('[1-9][0-9]{3}',code) or code in codes or row.get('date')!=day:raise ValueError('代號、主鍵或日期錯誤')
+        codes.add(code)
+        if row.get('market') not in ('上市','上櫃') or not row.get('name'):raise ValueError('市場或名稱缺失')
+        for key in ('volume','turnover'):
+            value=row.get(key)
+            if not isinstance(value,(float,int)) or not math.isfinite(value) or value<0:raise ValueError('行情單位或數值錯誤')
+        for suffix in ('_amount','_five'):
+            values=[]
+            for investor in INVESTORS:
+                key=investor+suffix
+                if key not in row:raise ValueError('法人欄位缺失')
+                value=row[key]
+                if value is not None and (not isinstance(value,(float,int)) or not math.isfinite(value)):raise ValueError('法人數值錯誤')
+                if suffix=='_five' and len(window)<5 and value is not None:raise ValueError('不足五日不可發布累計')
+                values.append(value)
+            if values[-1] is not None and (any(v is None for v in values[:3]) or not math.isclose(sum(values[:3]),values[-1],abs_tol=.01,rel_tol=1e-9)):raise ValueError('法人合計不符')
+    return {'date':day,'stocks':len(rows),'history_days':data['history_days']}
 
 def validate_release(root):
     folder=Path(root)/'public/data'
-    latest=json.loads((folder/'latest.json').read_text())
-    rows=latest.get('rows',[])
-    if not rows or len(rows)<1500:raise ValueError('發布行情為空或不完整')
-    day=latest['date'];version=latest['version']
-    if not day or not version or any(c not in '0123456789abcdef' for c in version):raise ValueError('版本格式錯誤')
-    codes=[r['code'] for r in rows]
-    if len(codes)!=len(set(codes)):raise ValueError('股票重複')
-    if latest.get('history_days',0)<1 or not latest.get('report'):raise ValueError('缺少歷史或研究報告')
-    for r in rows:
-        if r['date']!=day or not r['code'].isdigit() or len(r['code'])!=4:raise ValueError('資料日期或代號錯誤')
-        stock=json.loads((folder/'stocks'/version/(r['code']+'.json')).read_text())
-        if not stock or stock[-1]['date']!=day:raise ValueError('個股版本不一致')
-    for path in [folder/'industry'/f'{version}.json',folder/'backtest'/f'{version}.json']:
-        if not json.loads(path.read_text()):raise ValueError('分析資料為空')
-    health=json.loads((folder/'health.json').read_text())
-    if health.get('status')!='ok':raise ValueError('更新狀態異常，保留線上最後版本')
-    return {'date':day,'stocks':len(rows),'history_days':latest['history_days']}
+    result=validate_payload(json.loads((folder/'latest.json').read_text()))
+    if json.loads((folder/'health.json').read_text()).get('status')!='ok':raise ValueError('更新狀態異常，保留線上版本')
+    return result
 
-if __name__=='__main__':
-    print(validate_release(Path(__file__).resolve().parents[1]))
+if __name__=='__main__':print(validate_release(Path(__file__).resolve().parents[1]))
