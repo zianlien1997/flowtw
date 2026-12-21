@@ -1,5 +1,5 @@
 # 架構
-- React、TypeScript、Vite及Tailwind：單頁買進／賣出排行榜、法人及市場篩選、搜尋、各榜前50名、深色模式。
+- React、TypeScript、Vite及Tailwind：單頁買進／賣出排行榜、法人及市場篩選、各榜前50名、深色模式。
 - src/flows.ts：缺值安全的顯示值與排序；src/main.tsx：介面。
 - pipeline/update.py：既有官方五個來源adapter、日期/分類/單位檢查、增量Parquet、原子JSON發布。
 - pipeline/flows.py：每日成交均價、三法人估算金額及全市場對齊五日累計。
