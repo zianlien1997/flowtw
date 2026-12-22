@@ -1,7 +1,10 @@
 name: Update validated market data and deploy
 on:
   schedule:
-    - cron: '30 11 * * 1-5' # 台灣平日19:30
+    - cron: '30 19 * * 1-5'
+      timezone: 'Asia/Taipei'
+    - cron: '47 16 22 12 *' # AUTHORIZED_ONE_TIME_TEST
+      timezone: 'Asia/Taipei'
   workflow_dispatch:
 permissions:
   contents: write
@@ -62,3 +65,4 @@ jobs:
           path: dist
       - uses: actions/deploy-pages@v4
         id: deployment
+
