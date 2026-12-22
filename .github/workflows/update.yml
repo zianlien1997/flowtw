@@ -3,9 +3,8 @@ on:
   schedule:
     - cron: '30 19 * * 1-5'
       timezone: 'Asia/Taipei'
-    - cron: '47 16 22 12 *' # AUTHORIZED_ONE_TIME_TEST
-      timezone: 'Asia/Taipei'
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: write
   pages: write
