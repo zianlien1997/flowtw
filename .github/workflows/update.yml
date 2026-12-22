@@ -2,7 +2,6 @@ name: Update validated market data and deploy
 on:
   schedule:
     - cron: '30 11 * * 1-5' # 台灣平日19:30
-    - cron: '2 4 22 12 *' # AUTHORIZED_ONE_TIME_TEST
   workflow_dispatch:
 permissions:
   contents: write
