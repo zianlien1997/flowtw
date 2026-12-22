@@ -1,10 +1,8 @@
 name: Update validated market data and deploy
 on:
   schedule:
-    - cron: '30 19 * * 1-5'
-      timezone: 'Asia/Taipei'
+    - cron: '30 11 * * 1-5' # 台灣平日19:30
   workflow_dispatch:
-  workflow_call:
 permissions:
   contents: write
   pages: write
