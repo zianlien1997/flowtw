@@ -79,8 +79,13 @@ def date(v):
     s=str(v).replace('/','').replace('-','')
     if len(s)==7:s=str(int(s[:3])+1911)+s[3:]
     return datetime.strptime(s,'%Y%m%d').date().isoformat()
+PRICE_FIELDS=[('open','OpeningPrice','Open'),('high','HighestPrice','High'),('low','LowestPrice','Low'),('close','ClosingPrice','Close'),('volume','TradeVolume','TradingShares'),('turnover','TradeValue','TransactionAmount')]
+def untraded(r,otc):
+    # 官方以六個行情欄位全部空白表示當日無成交；欄位不存在或只有部分空白仍視為格式錯誤。
+    values=[r.get(b if otc else a) for _,a,b in PRICE_FIELDS]
+    return all(isinstance(v,str) and not v.strip() for v in values)
 def normalize(raw):
-    rows=[]
+    rows=[];skipped=[]
     for market in ['listed','otc']:
         master={str(r.get('公司代號',r.get('SecuritiesCompanyCode'))):{**r,'產業別':r.get('產業別',r.get('SecuritiesIndustryCode')),'已發行普通股數或TDR原股發行股數':r.get('已發行普通股數或TDR原股發行股數',r.get('IssueShares'))} for r in raw[market+'_companies']}
         flows={r['SecuritiesCompanyCode']:r for r in raw['otc_flow']} if market=='otc' else {}
@@ -89,8 +94,10 @@ def normalize(raw):
             # 公司主檔交集 + 四位數公司代號；排除TDR產業91及特殊商品
             if code not in master or len(code)!=4 or not code.isdigit() or code.startswith('0') or master[code].get('產業別')=='91':continue
             m=master[code];otc=market=='otc';f=flows.get(code)
+            if untraded(r,otc):
+                skipped.append(f"{code} {r.get('Name',r.get('CompanyName'))}");continue
             row=dict(code=code,name=r.get('Name',r.get('CompanyName')),market='上櫃' if otc else '上市',date=date(r['Date']),industry_code=m['產業別'],shares=number(m.get('已發行普通股數或TDR原股發行股數')),foreign=None,trust=None,dealer=None,net=None)
-            for k,a,b in [('open','OpeningPrice','Open'),('high','HighestPrice','High'),('low','LowestPrice','Low'),('close','ClosingPrice','Close'),('volume','TradeVolume','TradingShares'),('turnover','TradeValue','TransactionAmount')]:row[k]=number(r.get(b if otc else a))
+            for k,a,b in PRICE_FIELDS:row[k]=number(r.get(b if otc else a))
             if row['volume'] is None or row['turnover'] is None or min(row['volume'],row['turnover'])<0:raise ValueError('單位或數值錯誤')
             if all(row[k] is not None for k in ['open','high','low','close']) and not (row['low']<=min(row['open'],row['close'])<=max(row['open'],row['close'])<=row['high']):raise ValueError('OHLC錯誤')
             if f:
@@ -99,6 +106,7 @@ def normalize(raw):
                 for k,v in keys.items():row[k]=number(f.get(v))
                 if any(row[k] is None for k in keys) or abs(row['foreign']+row['trust']+row['dealer']-row['net'])>1:raise ValueError('法人合計不符')
             rows.append(row)
+    if skipped:print(f'當日行情空白，略過{len(skipped)}檔：'+'、'.join(skipped[:20])+('…' if len(skipped)>20 else ''),flush=True)
     d=pd.DataFrame(rows)
     if d.duplicated(['date','code']).any() or len(d)<1500 or d.groupby('market').size().min()<500:raise ValueError('資料不完整')
     if d.date.nunique()!=1:raise ValueError('跨市場日期不一致')
