@@ -9,8 +9,9 @@ def validate_payload(data,min_rows=1500):
     if data.get('schema_version')!=2 or len(rows)<min_rows:raise ValueError('行情為空、不完整或版本錯誤')
     day=data['date'];date.fromisoformat(day)
     if data.get('history_days',0)<1 or not re.fullmatch('[0-9a-f]{12}',data.get('version','')):raise ValueError('歷史或版本錯誤')
-    window=data.get('five_dates',[])
-    if not window or window!=sorted(set(window)) or window[-1]!=day or len(window)!=min(data['history_days'],5):raise ValueError('五日視窗錯誤')
+    window=data.get('five_dates',[]);missing=data.get('five_missing')
+    if len(window)!=5 or window!=sorted(set(window)) or window[-1]!=day:raise ValueError('五日視窗錯誤')
+    if not isinstance(missing,list) or not set(missing)<set(window) or day in missing or len(window)-len(missing)>data['history_days']:raise ValueError('五日缺漏日期錯誤')
     codes=set()
     for row in rows:
         code=row.get('code','')
@@ -27,7 +28,7 @@ def validate_payload(data,min_rows=1500):
                 if key not in row:raise ValueError('法人欄位缺失')
                 value=row[key]
                 if value is not None and (not isinstance(value,(float,int)) or not math.isfinite(value)):raise ValueError('法人數值錯誤')
-                if suffix=='_five' and len(window)<5 and value is not None:raise ValueError('不足五日不可發布累計')
+                if suffix=='_five' and missing and value is not None:raise ValueError('不足五日不可發布累計')
                 values.append(value)
             if values[-1] is not None and (any(v is None for v in values[:3]) or not math.isclose(sum(values[:3]),values[-1],abs_tol=.01,rel_tol=1e-9)):raise ValueError('法人合計不符')
     return {'date':day,'stocks':len(rows),'history_days':data['history_days']}

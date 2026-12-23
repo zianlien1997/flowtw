@@ -1,6 +1,6 @@
 import unittest
 import pandas as pd
-from pipeline.flows import calculate
+from pipeline.flows import calculate,market_days
 
 def frame(n=6):
     return pd.DataFrame([dict(date=day.date().isoformat(),code='1234',name='測試公司',market='上櫃',close=10,volume=100,turnover=1000*(i+1),foreign=2,trust=3,dealer=-1,net=4) for i,day in enumerate(pd.bdate_range('2026-01-01',periods=n))])
@@ -40,3 +40,12 @@ class Flows(unittest.TestCase):
     def test_listed_missing_not_zero(self):
         d=frame();d[['foreign','trust','dealer','net']]=None;r=calculate(d).iloc[-1]
         self.assertTrue(pd.isna(r.net_amount));self.assertTrue(pd.isna(r.net_five))
+    def test_day_missing_for_whole_market_blocks_five_sum(self):
+        d=frame(6).drop(index=2);r=calculate(d).iloc[-1]
+        self.assertTrue(pd.isna(r.net_five));self.assertEqual(r.net_amount,240)
+    def test_official_closure_is_not_a_gap(self):
+        d=frame(6).drop(index=2);r=calculate(d,{'2026-01-05':'休市'}).iloc[-1]
+        self.assertEqual(r.net_five,40+80+160+200+240)
+    def test_window_skips_weekends_and_closures_but_keeps_traded_days(self):
+        self.assertEqual(market_days('2026-12-23','2026-12-28',closed={'2026-12-25'}),['2026-12-23','2026-12-24','2026-12-28'])
+        self.assertEqual(market_days('2026-12-25','2026-12-26',known=['2026-12-26'],closed={'2026-12-25'}),['2026-12-26'])
