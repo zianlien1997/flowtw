@@ -11,7 +11,7 @@
 測試：`.venv/bin/python -m unittest discover -s tests`、`npm run test:browser`。
 公開站測試：`PLAYWRIGHT_BASE_URL=https://zianlien1997.github.io/flowtw/ npm run test:browser`。
 
-GitHub Actions設定平日台灣19:30更新，失敗不部署。同流程及既有schedule執行均有成功紀錄；2026-12-22一次性測試未觸發，不能保證準點。GitHub公開儲存庫與Pages，無付費服務；目前成本0元。
+GitHub Actions於平日台灣18:17、19:30、20:43、21:56更新，互為備援；資料與公開站相同時不重複部署，失敗不部署。同流程及既有schedule執行均有成功紀錄；2026-12-22一次性測試未觸發，不能保證準點。GitHub公開儲存庫與Pages，無付費服務；目前成本0元。
 詳見DATA_SOURCES.md、MODEL.md、DEPLOYMENT.md及TEST_RESULTS.md。
 
 依最新需求，產品只保留當日排行；已移除五日頁籤、對照欄與累積提示，不再進行五日歷史補齊工作。既有原始快照保留作資料稽核。

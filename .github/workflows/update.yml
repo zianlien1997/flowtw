@@ -1,7 +1,11 @@
 name: Update validated market data and deploy
 on:
   schedule:
+    # GitHub排程可能延遲數小時；多個時段互為備援，資料未變時不重複部署。
+    - cron: '17 10 * * 1-5' # 台灣平日18:17
     - cron: '30 11 * * 1-5' # 台灣平日19:30
+    - cron: '43 12 * * 1-5' # 台灣平日20:43
+    - cron: '56 13 * * 1-5' # 台灣平日21:56
   workflow_dispatch:
 permissions:
   contents: write
@@ -29,6 +33,8 @@ jobs:
           print('FlowTW schedule:', os.environ.get('FLOWTW_SCHEDULE', ''))
           PYTRIGGER
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }} # 取分支最新提交，避免排隊中的備援沿用舊版而推送失敗
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -46,10 +52,18 @@ jobs:
         timeout-minutes: 10
         run: python -m pipeline.update
       - run: python -m pipeline.release
+      - name: Skip redeploy when a scheduled run finds no new data
+        id: live
+        if: github.event_name == 'schedule'
+        run: python -m pipeline.live
       - run: npm ci && npm run build
+        if: steps.live.outputs.changed != 'false'
       - run: npx playwright install --with-deps chromium
+        if: steps.live.outputs.changed != 'false'
       - run: npm run test:browser
+        if: steps.live.outputs.changed != 'false'
       - name: Preserve validated history
+        if: steps.live.outputs.changed != 'false'
         run: |
           git config user.name 'FlowTW update'
           git config user.email 'flowtw@users.noreply.github.com'
@@ -57,9 +71,12 @@ jobs:
           git diff --cached --quiet || git commit -m 'Update validated market data'
           git push
       - uses: actions/configure-pages@v5
+        if: steps.live.outputs.changed != 'false'
       - uses: actions/upload-pages-artifact@v3
+        if: steps.live.outputs.changed != 'false'
         with:
           path: dist
       - uses: actions/deploy-pages@v4
+        if: steps.live.outputs.changed != 'false'
         id: deployment
 
