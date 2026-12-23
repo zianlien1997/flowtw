@@ -147,6 +147,12 @@ def load_totals(day,previous,offline):
             print(f'法人總額暫缺，不影響排行：{type(exc).__name__} {str(exc)[:180]}',flush=True)
     saved=previous.get('market_totals')
     return saved if saved and saved.get('date')==day else None
+def load_listed(day):
+    """上市總額沒有開放資料來源，由人工逐日填入並附出處；檔案不存在或日期不是當日就不顯示。"""
+    path=ROOT/'data/listed_totals.json'
+    if not path.exists():return None
+    saved=json.loads(path.read_text(encoding='utf-8'))
+    return saved if saved.get('date')==day else None
 def atomic(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(data,ensure_ascii=False,allow_nan=False),encoding='utf-8');tmp.replace(path)
@@ -192,10 +198,10 @@ def run(offline=False):
     start=(datetime.fromisoformat(day)-timedelta(days=40)).date().isoformat()
     window=market_days(start,day,dates,closed)[-5:];missing=[x for x in window if x not in dates]
     estimated=sorted(set(history.date[history.price_estimate.notna()])&set(window)) if 'price_estimate' in history else []
-    totals=load_totals(day,published,offline)
+    totals=load_totals(day,published,offline);listed=load_listed(day)
     payload=dict(schema_version=2,date=day,updated=datetime.now(ZoneInfo('Asia/Taipei')).isoformat(),
-        version=hashlib.sha256((history.sort_values(['date','code']).to_json()+'flows-v2'+','.join(window)+(json.dumps(totals,sort_keys=True) if totals else '')).encode()).hexdigest()[:12],
-        history_days=len(dates),five_dates=window,five_missing=missing,five_estimated=estimated,market_totals=totals,rows=records(latest),sources=dict(FETCH_AUDIT))
+        version=hashlib.sha256((history.sort_values(['date','code']).to_json()+'flows-v2'+','.join(window)+''.join(json.dumps(x,sort_keys=True) for x in (totals,listed) if x)).encode()).hexdigest()[:12],
+        history_days=len(dates),five_dates=window,five_missing=missing,five_estimated=estimated,market_totals=totals,listed_totals=listed,rows=records(latest),sources=dict(FETCH_AUDIT))
     validate_payload(payload)
     archive.mkdir(parents=True,exist_ok=True)
     temp=archive/(day+'.tmp');d.to_parquet(temp,index=False);temp.replace(archive/(day+'.parquet'))

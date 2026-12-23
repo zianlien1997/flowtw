@@ -2,7 +2,8 @@ export type Investor='net'|'foreign'|'trust'|'dealer';
 export type Window='day'|'five';
 export type Stock={code:string;name:string;market:string;date:string;[key:string]:string|number|null};
 export type MarketTotals={date:string;market:string}&Record<Investor,{buy:number;sell:number;net:number}>;
-export type MarketData={schema_version:number;date:string;updated:string;history_days:number;five_dates:string[];five_missing?:string[];five_estimated?:string[];market_totals?:MarketTotals|null;rows:Stock[]};
+export type ListedTotals=MarketTotals&{source_name:string;source_url:string;note?:string};
+export type MarketData={schema_version:number;date:string;updated:string;history_days:number;five_dates:string[];five_missing?:string[];five_estimated?:string[];market_totals?:MarketTotals|null;listed_totals?:ListedTotals|null;rows:Stock[]};
 export const investors:{key:Investor;label:string}[]=[{key:'net',label:'三大法人合計'},{key:'foreign',label:'外資'},{key:'trust',label:'投信'},{key:'dealer',label:'自營商'}];
 export function amount(row:Stock,investor:Investor,window:Window):number|null{const value=row[investor+(window==='day'?'_amount':'_five')];return typeof value==='number'&&Number.isFinite(value)?value:null}
 export function selectRows(rows:Stock[],investor:Investor,window:Window,side:'buy'|'sell',market:string){

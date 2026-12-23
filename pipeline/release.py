@@ -14,12 +14,16 @@ def validate_payload(data,min_rows=1500):
     if not isinstance(missing,list) or not set(missing)<set(window) or day in missing or len(window)-len(missing)>data['history_days']:raise ValueError('五日缺漏日期錯誤')
     estimated=data.get('five_estimated',[])
     if not isinstance(estimated,list) or not set(estimated)<=set(window)-set(missing)-{day}:raise ValueError('估算日期錯誤')
-    totals=data.get('market_totals')
-    if totals is not None:
-        if totals.get('date')!=day or totals.get('market')!='上櫃':raise ValueError('法人總額日期或市場錯誤')
+    for key,market in (('market_totals','上櫃'),('listed_totals','上市')):
+        totals=data.get(key)
+        if totals is None:continue
+        if totals.get('date')!=day or totals.get('market')!=market:raise ValueError('法人總額日期或市場錯誤')
+        if market=='上市' and not (totals.get('source_name') and str(totals.get('source_url','')).startswith('https://')):raise ValueError('上市總額缺少出處')
         for investor in INVESTORS:
             v=[totals.get(investor,{}).get(k) for k in ('buy','sell','net')]
             if not all(isinstance(x,(float,int)) and math.isfinite(x) for x in v) or min(v[:2])<0 or abs(v[0]-v[1]-v[2])>1:raise ValueError('法人總額錯誤')
+        # 上市依官方說明，外資為不含外資自營商的金額，三者加總即為合計。
+        if market=='上市' and any(abs(sum(totals[i][k] for i in INVESTORS[:3])-totals['net'][k])>1 for k in ('buy','sell','net')):raise ValueError('上市總額合計不符')
     codes=set()
     for row in rows:
         code=row.get('code','')

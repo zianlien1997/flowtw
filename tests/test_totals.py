@@ -43,6 +43,17 @@ class Totals(unittest.TestCase):
                 out.write_text(json.dumps({**before,'market_totals':published(day)}))
                 update.run(offline=True);added=read();update.run(offline=True);again=read()
             self.assertEqual(added['market_totals'],published(day));self.assertNotEqual(before['version'],added['version']);self.assertEqual(added['version'],again['version'])
+    def test_listed_requires_same_day_source_and_consistent_sum(self):
+        good=payload();good['listed_totals']={**published(good['date']),'market':'上市','source_name':'測試','source_url':'https://example.org/'};validate_payload(good,1)
+        for change in (lambda t:t.update(date='2020-01-01'),lambda t:t.update(source_url=''),lambda t:t.update(market='上櫃'),lambda t:t.update(trust={'buy':50,'sell':10,'net':40})):
+            bad=copy.deepcopy(good);change(bad['listed_totals'])
+            with self.assertRaises(ValueError):validate_payload(bad,1)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'data').mkdir()
+            with patch.object(update,'ROOT',root):
+                self.assertIsNone(update.load_listed(DAY))
+                (root/'data/listed_totals.json').write_text(json.dumps({'date':DAY}))
+                self.assertEqual(update.load_listed(DAY),{'date':DAY});self.assertIsNone(update.load_listed('2026-12-24'))
     def test_release_rejects_bad_totals(self):
         good=payload();good['market_totals']=published(good['date']);validate_payload(good,1)
         for change in (lambda t:t.update(date='2020-01-01'),lambda t:t['trust'].update(net=None),lambda t:t['net'].update(buy=1),lambda t:t.pop('dealer')):
