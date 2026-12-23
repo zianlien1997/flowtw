@@ -14,6 +14,12 @@ def validate_payload(data,min_rows=1500):
     if not isinstance(missing,list) or not set(missing)<set(window) or day in missing or len(window)-len(missing)>data['history_days']:raise ValueError('五日缺漏日期錯誤')
     estimated=data.get('five_estimated',[])
     if not isinstance(estimated,list) or not set(estimated)<=set(window)-set(missing)-{day}:raise ValueError('估算日期錯誤')
+    totals=data.get('market_totals')
+    if totals is not None:
+        if totals.get('date')!=day or totals.get('market')!='上櫃':raise ValueError('法人總額日期或市場錯誤')
+        for investor in INVESTORS:
+            v=[totals.get(investor,{}).get(k) for k in ('buy','sell','net')]
+            if not all(isinstance(x,(float,int)) and math.isfinite(x) for x in v) or min(v[:2])<0 or abs(v[0]-v[1]-v[2])>1:raise ValueError('法人總額錯誤')
     codes=set()
     for row in rows:
         code=row.get('code','')

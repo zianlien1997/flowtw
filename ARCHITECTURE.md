@@ -3,7 +3,7 @@
 # 架構
 - React、TypeScript、Vite及Tailwind：單頁買進／賣出排行榜、法人及市場篩選、各榜前50名、深色模式。
 - src/flows.ts：缺值安全的顯示值與排序；src/main.tsx：介面。
-- pipeline/update.py：既有官方五個來源adapter、日期/分類/單位檢查、增量Parquet、原子JSON發布。
+- pipeline/update.py：官方五個核心來源及一個附加來源（法人總額）adapter、日期/分類/單位檢查、增量Parquet、原子JSON發布。
 - pipeline/flows.py：每日成交均價、三法人估算金額及全市場對齊五日累計。
 - pipeline/validation.py、pipeline/release.py：主鍵、有限數值、交易日、法人合計、schema與發布檢查。
 - pipeline/recover.py：手動補回剛漏抓的一個交易日，須在次一交易日行情仍為最新時執行；以收盤價估算並標記price_estimate。

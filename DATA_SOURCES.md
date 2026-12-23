@@ -12,6 +12,7 @@
 |11370|https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes|上櫃每日OHLC、股、元；最新日|
 |25036|https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O|上櫃公司代號、產業代碼、普通股數|
 |11856|https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading|上櫃法人股數；外資採含外資自營商總計，不重複加總子類|
+|11743|https://www.tpex.org.tw/openapi/v1/tpex_3insti_summary|上櫃三大法人當日買進、賣出、買賣超總額；元；最新日；附加資訊，缺漏不影響排行|
 
 另取 https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule （證交所開休市日期）僅用於判斷交易日是否缺漏，不影響金額。
 
@@ -78,3 +79,6 @@ https://data.gov.tw/suggests/136936 官方回覆說明歷史查詢另行販售�
 
 ## 12/17補回（2026-12-23）
 行情與公司主檔為12/18自官方OpenAPI（tpex_mainboard_daily_close_quotes、mopsfin_t187ap03_O）下載保存的原始檔，Date均為1151217；法人取自11856 CSV同日資料。普通上櫃897檔、法人767檔，法人合計無不符，均價為實際成交金額÷成交股數，非估算。上市行情未保存，不影響上櫃排行。
+
+## 當日法人買賣總額（2026-12-23）
+11743「上櫃股票三大法人買賣金額彙總表」 https://data.gov.tw/dataset/11743 ：政府資料開放授權條款第1版、免費、每1日。頁面所列CSV `https://www.tpex.org.tw/web/stock/3insti/3insti_SUMMARY/3itrdsum_result.php?l=zh-tw&t=D&o=data` 作為備援。12/23實測API與CSV數字完全相同，外資、投信、自營商加總等於官方合計。頁面未寫明金額單位；以12/23全部上櫃證券的「法人股數×均價」核對，合計−59.55億對官方−64.21億，量級相符，據此判定為新台幣元。同日只加總本站排行股票為−57.28億，故總額範圍較排行廣。上市三大法人買賣金額統計表未找到開放資料集，不接入。

@@ -1,7 +1,7 @@
 import{useEffect,useState}from'react';
 import{createRoot}from'react-dom/client';
 import{ArrowDownLeft,ArrowUpRight,Activity,Moon,Sun}from'lucide-react';
-import{amount,investors,money,selectRows,type Investor,type MarketData,type Stock,type Window}from'./flows';
+import{amount,gross,investors,money,selectRows,type Investor,type MarketData,type Stock,type Window}from'./flows';
 import './style.css';
 function App(){
  const[data,D]=useState<MarketData>();const[error,E]=useState('');const[health,H]=useState('');const[market,M]=useState('全部');const[investor,I]=useState<Investor>('net');const[window,W]=useState<Window>('day');const[side,S]=useState<'buy'|'sell'>('buy');const[retry,R]=useState(0);
@@ -20,6 +20,9 @@ function App(){
  <div className="data-status"><span className="dot"/><span>官方資料日 <strong>{data.date}</strong></span><span>平日下午 4 點後更新</span></div>
  {health&&<p className="warning" role="alert">{health}，目前顯示最後成功版本。</p>}
  {Date.now()-Date.parse(data.date+'T00:00:00+08:00')>4*86400000&&<p className="warning" role="alert">資料可能延遲，請核對官方交易日期。</p>}
+ <section className="panel totals" aria-labelledby="totals-title"><div className="section-heading"><div><p className="eyebrow">DAILY TOTALS</p><h2 id="totals-title">當日法人買賣總額</h2></div><span className="totals-scope">上櫃 · {data.date}</span></div>
+ {data.market_totals?<div className="totals-grid">{investors.map(i=>{const t=data.market_totals![i.key];return <div className="total" key={i.key} role="group" aria-label={i.label+'買賣總額'}><h3>{i.label}</h3><p className={'total-net '+(t.net>0?'positive':t.net<0?'negative':'')} title={t.net.toLocaleString('zh-TW')+' 元'}><small>{t.net>0?'買超':t.net<0?'賣超':'買賣平衡'}</small>{money(t.net)}</p><dl><div><dt>買進</dt><dd title={t.buy.toLocaleString('zh-TW')+' 元'}>{gross(t.buy)}</dd></div><div><dt>賣出</dt><dd title={t.sell.toLocaleString('zh-TW')+' 元'}>{gross(t.sell)}</dd></div></dl></div>})}</div>:<p className="five-status" role="status">今日官方總額尚未取得，不以估算值代替。</p>}
+ <p className="totals-note">官方實際成交金額（新台幣元），涵蓋範圍比下方排行廣，因此與排行估算金額的加總不同。上市法人總額暫缺。</p></section>
  <section className="panel ranking"><div className="section-heading"><div><p className="eyebrow">INSTITUTIONAL FLOWS</p><h2>資金買進、賣出排行榜</h2></div><div className="segments" aria-label="交易期間"><button aria-pressed={activeWindow==='day'} onClick={()=>W('day')}>當日</button><button aria-pressed={activeWindow==='five'} disabled={!fiveReady} title={fiveMessage||'查看近5日排行'} onClick={()=>W('five')}>近5日</button></div></div>
  <div className="toolbar"><div className="segments sides" aria-label="買賣方向"><button className="buy" aria-pressed={side==='buy'} onClick={()=>S('buy')}><ArrowUpRight size={16}/>買進榜</button><button className="sell" aria-pressed={side==='sell'} onClick={()=>S('sell')}><ArrowDownLeft size={16}/>賣出榜</button></div><label>排行法人<select aria-label="排行法人" value={investor} onChange={e=>I(e.target.value as Investor)}>{investors.map(i=><option key={i.key} value={i.key}>{i.label}</option>)}</select></label><label>市場<select aria-label="市場" value={market} onChange={e=>M(e.target.value)}>{['全部','上市','上櫃'].map(m=><option key={m}>{m}</option>)}</select></label></div>
  <div className="scope"><span>{period} · {label} · 依{side==='buy'?'淨買超':'淨賣超'}估算金額排序</span><span>{activeWindow==='day'?data.date:`${data.five_dates[0]} 至 ${data.date}`}</span></div>
@@ -31,7 +34,7 @@ function App(){
  {!result.ranked.length&&<div className="empty" role="status"><h3>{market==='上市'&&result.missing.length?'上市法人資料暫缺':result.missing.length?'此選擇缺少法人資料':'沒有符合條件的前50名股票'}</h3><p>{market==='上市'&&result.missing.length?'請切換全部或上櫃，查看已有資料的排行。':result.missing.length?'缺值不當成零，也不列入買進或賣出排名。':'可切換法人、買賣方向，或切換市場。'}</p></div>}
  <p className="rank-limit">各法人、各期間的買進榜與賣出榜各保留前 50 名。平日台灣時間下午 4 點後更新，實際時間可能延後。</p>
  </section>
- <details className="panel methods"><summary>資料來源與估算方式</summary><p>買進榜代表淨買超，賣出榜代表淨賣超；不是買進／賣出總額，也不是全市場資金淨流入。正數為買超，負數為賣超。</p><p>每日成交均價＝成交金額 ÷ 成交股數。法人估算金額＝官方法人買賣超股數 × 每日成交均價。近5日＝最近5個市場交易日的每日估算金額加總，缺任一天則不計算；不是累積股數乘最後一天股價。事後補回的日期缺少成交金額，改以次日行情反推的收盤價估算，並於近5日排行標示。</p><p>外資採含外資自營商總計；自營商採自行買賣與避險合計。三大法人合計只加總外資、投信、自營商各一次。股數為官方資料，金額為估算值，並非法人實際成交成本。</p><p>公司主檔交集及四位代號保守排除ETF、其他商品與TDR；完整證券種類對照仍有限制。上市法人未確認可公開再利用授權，保持缺值；不將其他交易者推定為散戶。</p><p><a href="https://data.gov.tw/dataset/11549">證交所每日行情</a> · <a href="https://data.gov.tw/dataset/11370">櫃買每日行情</a> · <a href="https://data.gov.tw/dataset/11856">櫃買三大法人</a>。政府資料開放授權條款第1版；來源：臺灣證券交易所、證券櫃檯買賣中心。</p><p>資料產製時間：{data.updated}。交易日以官方資料日期為準，休市或重取相同日期不新增交易日。</p></details>
+ <details className="panel methods"><summary>資料來源與估算方式</summary><p>當日法人買賣總額直接採用櫃買中心公布的買進、賣出與買賣超金額，不是由排行加總或估算。</p><p>買進榜代表淨買超，賣出榜代表淨賣超；不是買進／賣出總額，也不是全市場資金淨流入。正數為買超，負數為賣超。</p><p>每日成交均價＝成交金額 ÷ 成交股數。法人估算金額＝官方法人買賣超股數 × 每日成交均價。近5日＝最近5個市場交易日的每日估算金額加總，缺任一天則不計算；不是累積股數乘最後一天股價。事後補回的日期缺少成交金額，改以次日行情反推的收盤價估算，並於近5日排行標示。</p><p>外資採含外資自營商總計；自營商採自行買賣與避險合計。三大法人合計只加總外資、投信、自營商各一次。股數為官方資料，金額為估算值，並非法人實際成交成本。</p><p>公司主檔交集及四位代號保守排除ETF、其他商品與TDR；完整證券種類對照仍有限制。上市法人未確認可公開再利用授權，保持缺值；不將其他交易者推定為散戶。</p><p><a href="https://data.gov.tw/dataset/11549">證交所每日行情</a> · <a href="https://data.gov.tw/dataset/11370">櫃買每日行情</a> · <a href="https://data.gov.tw/dataset/11856">櫃買三大法人</a> · <a href="https://data.gov.tw/dataset/11743">櫃買法人買賣金額彙總</a>。政府資料開放授權條款第1版；來源：臺灣證券交易所、證券櫃檯買賣中心。</p><p>資料產製時間：{data.updated}。交易日以官方資料日期為準，休市或重取相同日期不新增交易日。</p></details>
  </>}
  <footer><span>FlowTW · 公開資料，透明估算。</span><span>僅供資訊參考。</span></footer></main></div>
 }
