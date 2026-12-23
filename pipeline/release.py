@@ -12,6 +12,8 @@ def validate_payload(data,min_rows=1500):
     window=data.get('five_dates',[]);missing=data.get('five_missing')
     if len(window)!=5 or window!=sorted(set(window)) or window[-1]!=day:raise ValueError('五日視窗錯誤')
     if not isinstance(missing,list) or not set(missing)<set(window) or day in missing or len(window)-len(missing)>data['history_days']:raise ValueError('五日缺漏日期錯誤')
+    estimated=data.get('five_estimated',[])
+    if not isinstance(estimated,list) or not set(estimated)<=set(window)-set(missing)-{day}:raise ValueError('估算日期錯誤')
     codes=set()
     for row in rows:
         code=row.get('code','')

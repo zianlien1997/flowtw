@@ -6,6 +6,7 @@
 - pipeline/update.py：既有官方五個來源adapter、日期/分類/單位檢查、增量Parquet、原子JSON發布。
 - pipeline/flows.py：每日成交均價、三法人估算金額及全市場對齊五日累計。
 - pipeline/validation.py、pipeline/release.py：主鍵、有限數值、交易日、法人合計、schema與發布檢查。
+- pipeline/recover.py：手動補回剛漏抓的一個交易日，須在次一交易日行情仍為最新時執行；以收盤價估算並標記price_estimate。
 - pipeline/live.py：排程執行時比對公開站版本，資料未變即略過提交與部署。
 - data/market_closures.json：累積的官方休市日，每次更新併入最新日曆；臨時休市可手動加入。
 - pipeline/backfill.py：只重建合法既有快照，無未知授權歷史下載。

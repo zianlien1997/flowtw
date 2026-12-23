@@ -159,9 +159,10 @@ def run(offline=False):
     dates=sorted(history.date.unique())
     start=(datetime.fromisoformat(day)-timedelta(days=40)).date().isoformat()
     window=market_days(start,day,dates,closed)[-5:];missing=[x for x in window if x not in dates]
+    estimated=sorted(set(history.date[history.price_estimate.notna()])&set(window)) if 'price_estimate' in history else []
     payload=dict(schema_version=2,date=day,updated=datetime.now(ZoneInfo('Asia/Taipei')).isoformat(),
         version=hashlib.sha256((history.sort_values(['date','code']).to_json()+'flows-v2'+','.join(window)).encode()).hexdigest()[:12],
-        history_days=len(dates),five_dates=window,five_missing=missing,rows=records(latest),sources=dict(FETCH_AUDIT))
+        history_days=len(dates),five_dates=window,five_missing=missing,five_estimated=estimated,rows=records(latest),sources=dict(FETCH_AUDIT))
     validate_payload(payload)
     archive.mkdir(parents=True,exist_ok=True)
     temp=archive/(day+'.tmp');d.to_parquet(temp,index=False);temp.replace(archive/(day+'.parquet'))
