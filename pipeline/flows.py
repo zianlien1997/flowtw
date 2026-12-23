@@ -14,6 +14,8 @@ def calculate(history,closed=()):
     for col in ('volume','turnover','foreign','trust','dealer'):
         d[col]=pd.to_numeric(d[col],errors='coerce')
     d['average']=d.turnover/d.volume.where(d.volume>0)
+    # 補回的日期沒有成交量值，只在這種情況改用收盤價估算。
+    if 'price_estimate' in d:d['average']=d.average.where(d.volume.notna(),d.price_estimate)
     for investor in INVESTORS[:3]:
         d[investor+'_amount']=d[investor]*d.average
     # 合計只加總外資、投信、自營商一次；不重複加官方總計。
