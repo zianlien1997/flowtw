@@ -3,9 +3,14 @@ import pandas as pd
 
 INVESTORS=('foreign','trust','dealer','net')
 
-def calculate(history):
+def market_days(start,end,known=(),closed=()):
+    # 平日扣除官方休市日，再併入實際有行情的日期；據此辨識漏抓的交易日。
+    weekdays={d.date().isoformat() for d in pd.bdate_range(start,end)}
+    return sorted((weekdays-set(closed))|{d for d in known if start<=d<=end})
+
+def calculate(history,closed=()):
     d=history.sort_values(['code','date']).reset_index(drop=True).copy()
-    dates=sorted(d.date.unique())
+    dates=market_days(d.date.min(),d.date.max(),d.date.unique(),closed)
     for col in ('volume','turnover','foreign','trust','dealer'):
         d[col]=pd.to_numeric(d[col],errors='coerce')
     d['average']=d.turnover/d.volume.where(d.volume>0)

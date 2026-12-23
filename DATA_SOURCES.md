@@ -13,6 +13,8 @@
 |25036|https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O|上櫃公司代號、產業代碼、普通股數|
 |11856|https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading|上櫃法人股數；外資採含外資自營商總計，不重複加總子類|
 
+另取 https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule （證交所開休市日期）僅用於判斷交易日是否缺漏，不影響金額。
+
 以上政府資料集皆標示政府資料開放授權條款第1版；https://data.gov.tw/license 允許重製、散布、公開傳輸與改作，須標示來源。公開介面來源頁及本文件提供來源標示。自行累積合法開放快照為歷史，不從未確認授權的歷史端點補抓。
 https://data.gov.tw/suggests/136936 官方回覆說明歷史查詢另行販售，但每日開放資料自行累積依上述授權。
 上市個股法人未確認開放授權，不抓取T86。上櫃融資券已接無量綱變化率，股數待確認（詳下節）。資料日期由來源Date判斷，不將抓取日冒充交易日。上櫃無法人紀錄保留缺值，不假設為零。

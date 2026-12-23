@@ -39,6 +39,14 @@ class Tools(unittest.TestCase):
                 self.assertIsNone(missing['rows'][0]['foreign_five']);self.assertIsNone(missing['rows'][0]['net_five'])
                 self.assertEqual(missing['rows'][0]['trust_five'],450)
 
+    def test_closures_accumulate_and_survive_calendar_failure(self):
+        body=json.dumps([{'Date':'1160101','Name':'開國紀念日'},{'Date':'1160104','Name':'國曆新年開始交易日'}]).encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);path=root/'data/market_closures.json';path.parent.mkdir();path.write_text('{"2026-12-25":"行憲紀念日"}')
+            with patch.object(update,'ROOT',root):
+                with patch.object(update,'download',return_value=body):self.assertEqual(list(update.closures(refresh=True)),['2026-12-25','2027-01-01'])
+                with patch.object(update,'download',side_effect=TimeoutError('isolated')):self.assertEqual(len(update.closures(refresh=True)),2)
+                self.assertEqual(len(update.closures()),2)
     def test_transient_failure_retries_with_backoff(self):
         url='https://example.org/isolated-test'
         with patch.object(update,'download',side_effect=[TimeoutError('isolated'),TimeoutError('isolated'),b'[{"checked":true}]']),patch.object(update.time,'sleep') as sleep:

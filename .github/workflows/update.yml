@@ -2,9 +2,10 @@ name: Update validated market data and deploy
 on:
   schedule:
     # GitHub排程可能延遲數小時；多個時段互為備援，資料未變時不重複部署。
-    - cron: '17 10 * * 1-5' # 台灣平日18:17
+    # 櫃買法人資料約16:00發布，故首個時段為16:10。
+    - cron: '10 8 * * 1-5' # 台灣平日16:10
+    - cron: '17 9 * * 1-5' # 台灣平日17:17
     - cron: '30 11 * * 1-5' # 台灣平日19:30
-    - cron: '43 12 * * 1-5' # 台灣平日20:43
     - cron: '56 13 * * 1-5' # 台灣平日21:56
   workflow_dispatch:
 permissions:
@@ -67,7 +68,7 @@ jobs:
         run: |
           git config user.name 'FlowTW update'
           git config user.email 'flowtw@users.noreply.github.com'
-          git add data/history public/data
+          git add data/history data/market_closures.json public/data
           git diff --cached --quiet || git commit -m 'Update validated market data'
           git push
       - uses: actions/configure-pages@v5

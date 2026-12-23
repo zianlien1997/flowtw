@@ -1,10 +1,10 @@
 """官方每日行情與法人股數 → 法人買賣超排行榜。沒有評分、回測、報告或AI。"""
 import json,time,hashlib,csv,io,subprocess
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime,timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
-from pipeline.flows import calculate
+from pipeline.flows import calculate,market_days
 from pipeline.validation import validate_history,guard_date
 from pipeline.release import validate_payload
 ROOT=Path(__file__).resolve().parents[1]
@@ -28,6 +28,7 @@ FLOW_COLUMNS=dict(zip(
     ['資料日期','代號','名稱','外資及陸資買賣超股數','投信買賣超股數','自營商買賣超股數','三大法人買賣超股數合計'],
     ['Date','SecuritiesCompanyCode','CompanyName','ForeignInvestorsInclude MainlandAreaInvestors-Difference',
      'SecuritiesInvestmentTrustCompanies-Difference','Dealers-Difference','TotalDifference']))
+HOLIDAYS='https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule'
 FETCH_AUDIT={}
 
 
@@ -118,6 +119,19 @@ def normalize(raw):
 def atomic(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(data,ensure_ascii=False,allow_nan=False),encoding='utf-8');tmp.replace(path)
+def closures(refresh=False):
+    """休市日（日期→原因）。官方日曆只提供單一年度，故累積保存；颱風等臨時休市可手動加入此檔。"""
+    path=ROOT/'data/market_closures.json'
+    known=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+    if refresh:
+        try:official={date(r['Date']):r['Name'] for r in decode_source(download(HOLIDAYS)) if '交易日' not in r['Name']}
+        except Exception as exc:
+            print(f'休市日曆更新失敗，沿用已保存日曆：{type(exc).__name__}',flush=True);return known
+        merged=dict(sorted({**known,**official}.items()))
+        if merged!=known:
+            path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(merged,ensure_ascii=False,indent=1)+'\n',encoding='utf-8')
+        known=merged
+    return known
 def records(d):return json.loads(d.to_json(orient='records',force_ascii=False))
 def run(offline=False):
     archive=ROOT/'data/history'
@@ -140,11 +154,14 @@ def run(offline=False):
     past=[pd.read_parquet(p) for p in files if p.stem!=day]
     history=pd.concat(past+[d],ignore_index=True)
     validate_history(history)
-    enriched=calculate(history);latest=enriched[enriched.date==day]
+    closed=closures(refresh=not offline)
+    enriched=calculate(history,closed);latest=enriched[enriched.date==day]
     dates=sorted(history.date.unique())
+    start=(datetime.fromisoformat(day)-timedelta(days=40)).date().isoformat()
+    window=market_days(start,day,dates,closed)[-5:];missing=[x for x in window if x not in dates]
     payload=dict(schema_version=2,date=day,updated=datetime.now(ZoneInfo('Asia/Taipei')).isoformat(),
-        version=hashlib.sha256((history.sort_values(['date','code']).to_json()+'flows-v1').encode()).hexdigest()[:12],
-        history_days=len(dates),five_dates=dates[-5:],rows=records(latest),sources=dict(FETCH_AUDIT))
+        version=hashlib.sha256((history.sort_values(['date','code']).to_json()+'flows-v2'+','.join(window)).encode()).hexdigest()[:12],
+        history_days=len(dates),five_dates=window,five_missing=missing,rows=records(latest),sources=dict(FETCH_AUDIT))
     validate_payload(payload)
     archive.mkdir(parents=True,exist_ok=True)
     temp=archive/(day+'.tmp');d.to_parquet(temp,index=False);temp.replace(archive/(day+'.parquet'))
