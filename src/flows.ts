@@ -11,3 +11,7 @@ export function selectRows(rows:Stock[],investor:Investor,window:Window,side:'bu
  return{ranked:side==='buy'?buys:sells,missing:pool.filter(r=>amount(r,investor,window)===null),buyCount:buys.length,sellCount:sells.length}
 }
 export function money(value:number|null){if(value===null)return '資料缺失';if(value===0)return '0';const a=Math.abs(value);return(value>0?'+':'−')+(a>=1e8?(a/1e8).toLocaleString('zh-TW',{maximumFractionDigits:2})+'億':a>=1e4?(a/1e4).toLocaleString('zh-TW',{maximumFractionDigits:1})+'萬':a.toLocaleString('zh-TW',{maximumFractionDigits:2}))}
+export type Traded=Stock&{close:number|null;average:number|null;volume:number;turnover:number;rank:number};
+// 上市沒有可公開的法人資料，改列官方行情；無成交者不列入。
+export function selectTraded(rows:Stock[],market:string):Traded[]{return rows.filter(r=>r.market===market&&typeof r.turnover==='number'&&r.turnover>0&&typeof r.volume==='number'&&r.volume>0).sort((a,b)=>(b.turnover as number)-(a.turnover as number)||a.code.localeCompare(b.code)).slice(0,50).map((r,i)=>({...r,rank:i+1}) as Traded)}
+export function price(value:number|null){return typeof value==='number'?value.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2}):'資料缺失'}
