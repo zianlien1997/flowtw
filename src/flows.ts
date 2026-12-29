@@ -13,7 +13,8 @@ export function selectRows(rows:Stock[],investor:Investor,window:Window,side:'bu
 export function money(value:number|null){if(value===null)return '資料缺失';if(value===0)return '0';const a=Math.abs(value);return(value>0?'+':'−')+(a>=1e8?(a/1e8).toLocaleString('zh-TW',{maximumFractionDigits:2})+'億':a>=1e4?(a/1e4).toLocaleString('zh-TW',{maximumFractionDigits:1})+'萬':a.toLocaleString('zh-TW',{maximumFractionDigits:2}))}
 // 估算金額與成交金額用同一個均價，相除等於買賣超股數 ÷ 成交股數；只適用當日。
 export function volumeShare(row:Stock,investor:Investor):number|null{const value=amount(row,investor,'day');return value!==null&&typeof row.turnover==='number'&&row.turnover>0?value/row.turnover*100:null}
-export function percent(value:number|null){if(value===null)return '資料缺失';const a=Math.abs(value);return(a<.05?a>0?(value>0?'+<':'−<')+'0.1':'0.0':(value>0?'+':'−')+a.toFixed(1))+'%'}
+// 方向由欄名與顏色表示，不加正負號，避免看成漲跌幅。
+export function percent(value:number|null){if(value===null)return '資料缺失';const a=Math.abs(value);return(a>0&&a<.05?'<0.1':a.toFixed(1))+'%'}
 export type Traded=Stock&{close:number|null;average:number|null;volume:number;turnover:number;rank:number};
 // 上市沒有可公開的法人資料，改列官方行情；無成交者不列入。
 export function selectTraded(rows:Stock[],market:string):Traded[]{return rows.filter(r=>r.market===market&&typeof r.turnover==='number'&&r.turnover>0&&typeof r.volume==='number'&&r.volume>0).sort((a,b)=>(b.turnover as number)-(a.turnover as number)||a.code.localeCompare(b.code)).slice(0,50).map((r,i)=>({...r,rank:i+1}) as Traded)}
